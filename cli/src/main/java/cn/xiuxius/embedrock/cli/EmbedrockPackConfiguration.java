@@ -3,6 +3,12 @@ package cn.xiuxius.embedrock.cli;
 import cn.xiuxius.embedrock.*;
 import cn.xiuxius.embedrock.exception.EmbedrockIllegalArgumentException;
 import cn.xiuxius.embedrock.ext.EmbedrockExtension;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
@@ -17,12 +23,19 @@ import java.util.stream.Collectors;
 @Configuration
 @RequiredArgsConstructor
 @Slf4j
-public class EmbedrockConfiguration {
+public class EmbedrockPackConfiguration {
 
+
+    private final EmbedrockPackLoader loader;
+
+    @Bean
+    public EmbedrockProperties embedrockProperties() {
+        return loader.getLoadedPack();
+    }
 
     @Bean
     public GeneralDescription generalDescription(@NotNull EmbedrockProperties p) {
-        GeneralDescription generalDescription = null;
+        GeneralDescription generalDescription;
         try {
             generalDescription = new GeneralDescription()
                     .setSpace(p.getGeneral().getSpace())
@@ -34,7 +47,7 @@ public class EmbedrockConfiguration {
                     .setWebsite(p.getGeneral().getWebsite())
                     .setSupportExts(p.getGeneral().getSupportExts().stream().map(EmbedrockExtension::fromName).collect(Collectors.toSet()));
         } catch (EmbedrockIllegalArgumentException e) {
-            log.error("Invalid embedrock-dev.yml: {}, please check your embedrock-dev.yml :( {}", "general", e.getMessage());
+            log.error("Invalid embedrock.yml: {}, please check your embedrock-dev.yml :( {}", "general", e.getMessage());
             return null;
         }
         return generalDescription;
@@ -71,16 +84,7 @@ public class EmbedrockConfiguration {
                     .setName(entry.getKey())
                     .setExecutorType(ExecutorType.fromName(entry.getValue().getExec().getType().getName()))
                     .setPath(Path.of(entry.getValue().getExec().getPath()))
-                    .setIoType(ExecutorIOType.fromName(entry.getValue().getExec().getType().getName()));
-//            toolchain.setResults(new ExecutorResults()
-//                    .addResult(new ExecutorResult()
-//                            .setType(ExecutorResultType.SUCCESS)
-//                    .addResult(new ExecutorResult()
-//                            .setType(ExecutorResultType.WARNING)
-//                            .setCode(entry.getValue().getWarning()))
-//                    .addResult(new ExecutorResult()
-//                            .setType(ExecutorResultType.FAILURE)
-//                            .setCode(entry.getValue().getFailure())));
+                    .setIoType(ExecutorIOType.fromName(entry.getValue().getOut()));
         }
         return null;
     }
@@ -91,19 +95,28 @@ public class EmbedrockConfiguration {
     }
 
 
+
     @Bean
-    public EmbedrockYamlConfiguration embedrockYamlConfiguration(
+    public EmbedrockConfiguration embedrockYamlConfiguration(
             GeneralDescription description,
             EmbedrockVariables variables,
             EmbedrockToolchains toolchains,
-            EmbedrockTasks tasks) {
+            EmbedrockTasks tasks) throws JsonProcessingException {
 
-        return new EmbedrockYamlConfiguration()
+        EmbedrockYamlConfiguration embedrockYamlConfiguration = new EmbedrockYamlConfiguration()
                 .setGeneralDescription(description)
                 .setVariables(variables)
                 .setToolchains(toolchains)
                 .setTasks(tasks);
 
+        ObjectMapper mapper = JsonMapper.builder(new YAMLFactory())
+                .propertyNamingStrategy(PropertyNamingStrategies.KEBAB_CASE)
+                .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS, true)
+                .build();
+
+        String yamlString = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(embedrockYamlConfiguration);
+        log.info("Loaded embedrock pack YAML:\n{}", yamlString);
+        return embedrockYamlConfiguration;
     }
 
 

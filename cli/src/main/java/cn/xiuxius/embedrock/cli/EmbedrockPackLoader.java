@@ -1,81 +1,88 @@
 package cn.xiuxius.embedrock.cli;
 
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import jakarta.annotation.PostConstruct;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.text.StringSubstitutor;
-import org.springframework.boot.env.YamlPropertySourceLoader;
-import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Map;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
+@Data
 public class EmbedrockPackLoader {
 
     private final EmbedrockUserProperties properties;
     private final ResourceLoader resourceLoader;
-
+    private EmbedrockProperties loadedPack;
     @PostConstruct
     public void loadEmbedrockPacks() throws Exception {
         String name = properties.getPack();
         if (name == null || name.isEmpty()) return;
 
-        String[] parts = name.split("\\.");
-        if (parts.length < 2) {
-            throw new IllegalArgumentException("Invalid import format: " + name + ", expected namespace.id");
+        String[] split = name.split(":");
+        if (split.length != 2) {
+            log.error("Invalid embedrock pack: {}", name);
+            System.exit(1);
         }
 
-        String namespace = String.join(".", Arrays.copyOfRange(parts, 0, parts.length - 1));
-        String id = parts[parts.length - 1];
+        String fullName = split[0];
+        String version = split[1];
 
-        Resource resource = loadPackFromRunDir(namespace, id);
-
-        YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
-        PropertySource<?> yamlSource = loader.load(name, resource).getFirst();
-        Map<String, Object> yamlMap = (Map<String, Object>) yamlSource.getSource();
-
-        Object embedrockRaw = yamlMap.get("embedrock");
-        if (embedrockRaw instanceof Map<?, ?> embedrockMap) {
-            mergePackConfig((Map<String, Object>) embedrockMap);
-        }
+        String[] nameSplit = fullName.split("\\.");
+        String namespace = nameSplit[0];
+        String id = String.join(".", Arrays.copyOfRange(nameSplit, 1, nameSplit.length));
+        Resource resource = loadPackFromRunDir(namespace, id, version);
+        mergePackConfig(resource);
     }
 
-    private Resource loadPackFromRunDir(String namespace, String id) {
+
+    private Resource loadPackFromRunDir(String namespace, String id, String version) {
         try {
             String userDir = System.getProperty("user.dir");
-            Path packPath = Paths.get(userDir, "embedrock", "packs", namespace, id + ".empk");
+            Path packPath = Paths.get(userDir, "embedrock", "packs", namespace, id, version, id + ".empk");
             if (!Files.exists(packPath) || !Files.isRegularFile(packPath)) {
-                throw new IllegalArgumentException("Embedrock pack not found at: " + packPath.toAbsolutePath());
+                log.error("Embedrock pack not found at: {}.{}:{}", namespace, id, version);
+                log.debug("Embedrock pack not found at loc: {}", packPath.toAbsolutePath());
+                System.exit(1);
             }
             String location = "file:" + packPath.toAbsolutePath();
             Resource resource = resourceLoader.getResource(location);
             if (!resource.exists()) {
-                throw new IllegalArgumentException("Embedrock pack not found (resource): " + location);
+                log.error("Embedrock pack not found (resource) at: {}.{}:{}", namespace, id, version);
+                log.debug("Embedrock pack not found (resource) at loc: {}", packPath.toAbsolutePath());
+                System.exit(1);
             }
             return resource;
         } catch (Exception e) {
-            throw new RuntimeException("Failed to load embedrock pack: " + namespace + "." + id, e);
+            log.error("Failed to load embedrock pack: {} {} {} {}", namespace, id, version, e.getMessage());
+            System.exit(1);
+            return null; // never happens
         }
     }
 
-    private void mergePackConfig(Map<String, Object> importedEmbedrockMap) {
-        ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
-        mapper.findAndRegisterModules();
+    private void mergePackConfig(Resource resource) throws IOException {
+        ObjectMapper mapper = JsonMapper.builder(new YAMLFactory())
+                .propertyNamingStrategy(PropertyNamingStrategies.KEBAB_CASE)
+                .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS, true)
+                .build();
 
-        EmbedrockProperties imported = mapper.convertValue(
-                Map.of("embedrock", importedEmbedrockMap),
-                EmbedrockProperties.class
-        );
-
+        EmbedrockProperties imported = mapper.readValue(resource.getInputStream(), EmbedrockProperties.class);
         Map<String, String> params = properties.getParams();
         if (params == null) params = Map.of();
         StringSubstitutor substitutor = new StringSubstitutor(params);
@@ -85,6 +92,6 @@ public class EmbedrockPackLoader {
                 variable.setValue(substitutor.replace(value));
             }
         }));
+        loadedPack = imported;
     }
-
 }
