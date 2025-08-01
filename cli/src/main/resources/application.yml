@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: Embedrock
+    version: 0.0.0
+  config:
+    import: classpath:embedrock.yml

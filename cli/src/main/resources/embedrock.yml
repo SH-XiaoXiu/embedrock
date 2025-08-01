@@ -1,0 +1,5 @@
+embedrock:
+  pack: embedrock.keil5
+  project-name: NONE
+  params:
+    NONE: NONE
