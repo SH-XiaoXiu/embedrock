@@ -32,6 +32,7 @@ dependencies {
 	annotationProcessor("org.projectlombok:lombok")
 	implementation("org.apache.commons:commons-text:1.14.0")
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
+	implementation("info.picocli:picocli-spring-boot-starter:4.7.7")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 	implementation("com.fasterxml.jackson.core:jackson-annotations")
 	implementation("com.fasterxml.jackson.core:jackson-databind:2.15.2")
