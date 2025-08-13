@@ -37,6 +37,7 @@ dependencies {
 	implementation("com.fasterxml.jackson.core:jackson-annotations")
 	implementation("com.fasterxml.jackson.core:jackson-databind:2.15.2")
 	implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.15.2")
+    implementation("org.springframework.boot:spring-boot-starter-aop")
 //	implementation("ch.qos.logback:logback-classic:1.5.18")
 //	implementation("org.apache.logging.log4j:log4j-to-slf4j:2.24.3")
 }
